@@ -3,7 +3,7 @@ import Foundation
 /// Code compiled into the app, the widget extension and the Share Extension.
 enum SharedConstants {
     /// The App Group the project declares for the app and its extensions.
-    static let declaredAppGroup = "group.com.music.bitchord"
+    static let declaredAppGroup = "group.app.bitchord.BitChord"
 
     /// The App Group this install was actually signed with, shared by the app and its extensions (the
     /// now-playing snapshot, the share inbox). A sideloader re-signs under its own team and renames

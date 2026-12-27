@@ -24,7 +24,7 @@ private let wipeFeather: CGFloat = 30
 /// singing, at 1 it all runs ahead.
 private let wipeAhead: CGFloat = 0.5
 /// How far the bloom spreads off a letter (GLOW_RADIUS).
-private let glowRadius: CGFloat = 6
+private let glowRadius: CGFloat = 9
 
 /// What the line view needs to draw one voice.
 struct LyricVoiceStyle: Equatable {
@@ -410,6 +410,8 @@ private final class LyricLiveLine {
         let dim: CALayer
         let lit: CALayer
         var glow: CALayer?
+        /// What the last frame applied, so a settled piece costs no layer writes.
+        var applied: (tx: CGFloat, ty: CGFloat, scale: CGFloat, bloom: Float)?
     }
 
     let bounds: CGRect
@@ -422,6 +424,8 @@ private final class LyricLiveLine {
     private let glowRoot = CALayer()
     private var pieces: [Piece] = []
     private var masks: [CAGradientLayer] = []
+    /// Each row mask's last locations, so an unmoved sweep writes nothing.
+    private var appliedLocations: [[Double]] = []
     private(set) var isShown = false
 
     /// One piece of the line, drawn: a run of text, a lifting word, or a letter of a held note.
@@ -516,6 +520,7 @@ private final class LyricLiveLine {
             lit.mask = mask
             litRoot.addSublayer(lit)
             masks.append(mask)
+            appliedLocations.append([])
             return lit
         }
         for piece in drawn where rows.indices.contains(piece.row) {
@@ -557,49 +562,75 @@ private final class LyricLiveLine {
     }
 
     private func place(position: Int, sweeps: Bool, feather: Bool) {
-        for piece in pieces {
-            guard let word = piece.word else { continue }
-            var transform = CATransform3DIdentity
+        for index in pieces.indices {
+            guard let word = pieces[index].word else { continue }
+            var tx: CGFloat = 0
+            var ty: CGFloat = 0
+            var scale: CGFloat = 1
             var bloom: Float = 0
-            if let held = piece.held, position >= held.startMs, position <= held.restsAtMs {
-                let growth = held.sample(piece.letter, position)
+            if let held = pieces[index].held, position >= held.startMs, position <= held.restsAtMs {
+                let growth = held.sample(pieces[index].letter, position)
                 let fall = CGFloat(line.wordFall(word, position))
-                transform = CATransform3DMakeTranslation(CGFloat(growth.shift) * fontSize, -CGFloat(growth.rise) * wordRise * fall, 0)
-                transform = CATransform3DScale(transform, CGFloat(growth.scale), CGFloat(growth.scale), 1)
+                tx = CGFloat(growth.shift) * fontSize
+                ty = -CGFloat(growth.rise) * wordRise * fall
+                scale = CGFloat(growth.scale)
                 bloom = growth.bloom
             } else {
-                transform = CATransform3DMakeTranslation(0, -CGFloat(line.wordLift(word, position)) * wordRise, 0)
+                ty = -CGFloat(line.wordLift(word, position)) * wordRise
             }
-            piece.dim.transform = transform
-            piece.lit.transform = transform
-            if let glow = piece.glow {
+            // Once a word is fully lit (white), it trembles very slightly for the rest of the
+            // line: a sub-point, deterministic jitter, the same for every letter of the word so
+            // it shakes as one piece. Pieces only carry a word when `rises` is on, so Reduce
+            // Motion (which turns `rises` off) never shakes. Transform-only; no layout.
+            if line.words.indices.contains(word) {
+                let sinceLit = position - line.words[word].endMs
+                if sinceLit > 0 {
+                    let envelope = min(CGFloat(sinceLit) / 180, 1)
+                    let t = Double(position) / 1_000
+                    let phase = Double(word) * 1.7
+                    tx += envelope * 0.35 * CGFloat(sin(t * 2 * .pi * 11 + phase))
+                    ty += envelope * 0.25 * CGFloat(sin(t * 2 * .pi * 13.7 + phase * 2.3))
+                }
+            }
+            let appliedBloom: Float = bloom > 0.01 ? bloom : 0
+            if let last = pieces[index].applied, last.tx == tx, last.ty == ty, last.scale == scale, last.bloom == appliedBloom {
+                continue
+            }
+            pieces[index].applied = (tx, ty, scale, appliedBloom)
+            var transform = CATransform3DMakeTranslation(tx, ty, 0)
+            if scale != 1 { transform = CATransform3DScale(transform, scale, scale, 1) }
+            pieces[index].dim.transform = transform
+            pieces[index].lit.transform = transform
+            if let glow = pieces[index].glow {
                 glow.transform = transform
-                glow.opacity = bloom > 0.01 ? bloom : 0
+                glow.opacity = appliedBloom
             }
         }
         litRoot.isHidden = !sweeps
         guard sweeps else { return }
         let revealed: Float = position >= line.endMs ? Float(layout.length) : (position <= line.timeMs ? 0 : line.revealedChars(position))
         let width = bounds.width * 3
-        func at(_ x: CGFloat) -> NSNumber { NSNumber(value: Double(min(max((x + bounds.width) / width, 0), 1))) }
+        func at(_ x: CGFloat) -> Double { Double(min(max((x + bounds.width) / width, 0), 1)) }
         for (index, row) in layout.rows.enumerated() {
-            let mask = masks[index]
             let rightToLeft = layout.rightToLeftText
+            let locations: [Double]
             if revealed <= Float(row.characters.lowerBound) {
-                mask.locations = rightToLeft ? [0, 1, 1, 1] : [0, 0, 0, 1]
-                continue
+                locations = rightToLeft ? [0, 1, 1, 1] : [0, 0, 0, 1]
+            } else if revealed >= Float(row.characters.upperBound) {
+                locations = rightToLeft ? [0, 0, 0, 1] : [0, 1, 1, 1]
+            } else {
+                let edge = layout.sweepEdge(revealed: revealed, row: index, spans: line.wordSpans)
+                // Soft: lit up to `start`, gone by `width` past it, along the reading direction.
+                let fade = feather ? layout.featheredEdge(edge: edge, row: index, feather: wipeFeather, ahead: wipeAhead) : (start: edge, lead: edge, width: 0)
+                let start = fade.start + origin.x
+                locations = rightToLeft
+                    ? [0, at(start - fade.width), at(start), 1]
+                    : [0, at(start), at(start + fade.width), 1]
             }
-            if revealed >= Float(row.characters.upperBound) {
-                mask.locations = rightToLeft ? [0, 0, 0, 1] : [0, 1, 1, 1]
-                continue
-            }
-            let edge = layout.sweepEdge(revealed: revealed, row: index, spans: line.wordSpans)
-            // Soft: lit up to `start`, gone by `width` past it, along the reading direction.
-            let fade = feather ? layout.featheredEdge(edge: edge, row: index, feather: wipeFeather, ahead: wipeAhead) : (start: edge, lead: edge, width: 0)
-            let start = fade.start + origin.x
-            mask.locations = rightToLeft
-                ? [0, at(start - fade.width), at(start), 1]
-                : [0, at(start), at(start + fade.width), 1]
+            // Skip the NSNumber boxing and layer write when the sweep hasn't moved.
+            guard appliedLocations[index] != locations else { continue }
+            appliedLocations[index] = locations
+            masks[index].locations = locations.map { NSNumber(value: $0) }
         }
     }
 

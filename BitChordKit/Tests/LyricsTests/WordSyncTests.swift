@@ -584,17 +584,17 @@ final class WordSyncTests: XCTestCase {
     }
 
     /// The treatment fades in with the hold rather than switching on. A four-letter word earns
-    /// all of it at 1,050 ms and none of it up to 0.6 of that, 630 ms.
+    /// all of it at 1,050 ms and none of it up to 0.5 of that, 525 ms.
     func testAHeldWordsSwellFadesInWithTheHold() throws {
         XCTAssertTrue(held("hold", 630).growingWords.isEmpty)
-        // At 900 ms it is (900 - 630) / 420 = 0.643 of the way, eased to 0.708 of the treatment.
-        // The whole of it would swell the first letter to 0.98 * (1.04 + (500 / 2600)³ * 0.08)
-        // = 1.01976, so it swells to 1 + 0.01976 * 0.708 = 1.0140, at its peak 370 ms in.
+        // At 900 ms it is (900 - 525) / 525 = 0.714 of the way, eased to 0.802 of the treatment.
+        // The whole of it would swell the first letter to 0.98 * (1.05 + (500 / 2000)³ * 0.11)
+        // = 1.03068, so it swells to 1 + 0.03068 * 0.802 = 1.0246, at its peak 370 ms in.
         let part = try XCTUnwrap(held("hold", 900).growingWords.first)
-        XCTAssertEqual(part.sample(0, 370).scale, 1.0140, accuracy: 0.002)
-        // At 1,050 ms, the full swell: 0.98 * (1.04 + (650 / 2600)³ * 0.08) = 1.020425.
+        XCTAssertEqual(part.sample(0, 370).scale, 1.0246, accuracy: 0.002)
+        // At 1,050 ms, the full swell: 0.98 * (1.05 + (650 / 2000)³ * 0.11) = 1.03270.
         let full = try XCTUnwrap(held("hold", 1_050).growingWords.first)
-        XCTAssertEqual(full.sample(0, 430).scale, 1.020425, accuracy: 0.0001)
+        XCTAssertEqual(full.sample(0, 430).scale, 1.03270, accuracy: 0.0001)
         XCTAssertLessThan(part.sample(0, 370).scale, full.sample(0, 430).scale)
     }
 
@@ -610,24 +610,24 @@ final class WordSyncTests: XCTestCase {
     func testALongWordGetsAtMostHalfTheTreatment() throws {
         XCTAssertTrue(held("standing", 900).growingWords.isEmpty)
         // Held 2,500 ms the whole treatment would swell the first letter to
-        // 0.98 * (1.04 + (2100 / 2600)³ * 0.08) = 1.06051 and light it to
-        // (0.35 + (2100 / 2600)³ * 0.45) * 1.1 * 1.1 = 0.71040; half of each, at its peak 1 s in.
+        // 0.98 * (1.05 + 0.11) = 1.1368 and light it to (0.5 + 0.5) * 1.1 * 1.1 = 1.21;
+        // half of each, at its peak 1 s in.
         let peak = try XCTUnwrap(held("standing", 2_500).growingWords.first).sample(0, 1_000)
-        XCTAssertEqual(peak.scale, 1.03026, accuracy: 0.0005)
-        XCTAssertEqual(peak.bloom, 0.35520, accuracy: 0.0005)
+        XCTAssertEqual(peak.scale, 1.0684, accuracy: 0.0005)
+        XCTAssertEqual(peak.bloom, 0.605, accuracy: 0.0005)
     }
 
     /// A faintly treated word rises from its start as an ordinary word does, with a little of the
     /// letters' own move on top, rather than staying down until each letter's swell lifts it.
     func testAFaintlyTreatedWordRisesLikeAnOrdinaryWord() throws {
-        // 790 ms earns smooth(160 / 420) = 0.325 of the treatment. Halfway through, an ordinary
+        // 790 ms earns smooth(265 / 525) = 0.507 of the treatment. Halfway through, an ordinary
         // word is 1 - (1 + 1.78) e^-1.78 = 0.530 of the way up; the full move has the first letter,
-        // just past its peak, at 0.172. A third of the way from the one to the other is 0.414.
+        // just past its peak, at 0.157. Halfway from the one to the other is 0.341.
         let word = try XCTUnwrap(held("hold", 790).growingWords.first)
-        XCTAssertEqual(word.sample(0, 395).rise, 0.414, accuracy: 0.01)
-        // Under three tenths of the treatment nothing would be seen, so the word stays ordinary:
-        // 770 ms earns smooth(140 / 420) = 0.259.
-        XCTAssertTrue(held("hold", 770).growingWords.isEmpty, "a treatment too faint to see is still applied")
+        XCTAssertEqual(word.sample(0, 395).rise, 0.341, accuracy: 0.01)
+        // Under a quarter of the treatment nothing would be seen, so the word stays ordinary:
+        // 600 ms earns smooth(75 / 525) = 0.055.
+        XCTAssertTrue(held("hold", 600).growingWords.isEmpty, "a treatment too faint to see is still applied")
     }
 
     func testWordsThatDoNotComeApartIntoLettersAreLeftAlone() {

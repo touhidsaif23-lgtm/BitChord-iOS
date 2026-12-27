@@ -70,7 +70,8 @@ public struct GrowingWord: Sendable, Hashable {
             let reach = earned * (1 - place * decay)
             let peak = 1 + base + reach * GrowConstants.scaleRange
             scale[i] = 1 + (peak * GrowConstants.scaleTrim - 1) * strength
-            bloom[i] = (GrowConstants.bloomFloor + reach * GrowConstants.bloomRange) * bloomPace * bloomSpread * strength
+            // Clamped: the stronger bloom below would otherwise push opacity past 1 on long holds.
+            bloom[i] = min(1, (GrowConstants.bloomFloor + reach * GrowConstants.bloomRange) * bloomPace * bloomSpread * strength)
             // The lift is read off the swell rather than set on its own: a letter that grows
             // more rises further, which keeps the two reading as one movement.
             rise[i] = ((peak - 1) / GrowConstants.scaleCeiling) * liftPace
@@ -244,9 +245,9 @@ private enum GrowConstants {
     static let longWordCeiling: Float = 0.5
 
     /// The share of the full hold below which a word is ordinary.
-    static let softStart: Float = 0.6
+    static let softStart: Float = 0.5
     /// Less of the treatment than this is too faint to see, so the word stays ordinary.
-    static let softFloor: Float = 0.3
+    static let softFloor: Float = 0.25
 
     /// How long a word of each length has to be held for the full treatment.
     static let minSoloMs = 1_100
@@ -278,25 +279,25 @@ private enum GrowConstants {
 
     /// The window over which a longer hold earns more of the treatment.
     static let rampMinMs: Float = 400
-    static let rampMaxMs: Float = 3_000
+    static let rampMaxMs: Float = 2_400
 
     /// Swell every qualifying letter gets, and the range the hold adds on top.
-    static let baseShort: Float = 0.05
-    static let baseLong: Float = 0.04
-    static let scaleRange: Float = 0.08
+    static let baseShort: Float = 0.06
+    static let baseLong: Float = 0.05
+    static let scaleRange: Float = 0.11
     /// The most any letter swells, which is what the lift is read off.
-    static let scaleCeiling: Float = 0.1
+    static let scaleCeiling: Float = 0.14
     /// Taken back off the swell so it stops a hair short of the ceiling.
     static let scaleTrim: Float = 0.98
     /// Lean, as a share of the font size at full swell.
     static let shiftEm: Float = 25.0 / 34.0
 
     /// The bloom's floor, and what the hold adds to it.
-    static let bloomFloor: Float = 0.35
-    static let bloomRange: Float = 0.45
-    static let bloomPaceMs: Float = 1_500
+    static let bloomFloor: Float = 0.5
+    static let bloomRange: Float = 0.5
+    static let bloomPaceMs: Float = 1_000
     static let bloomPaceMax: Float = 1.1
-    static let bloomShort: Float = 0.85
+    static let bloomShort: Float = 0.95
     static let bloomLong: Float = 1.1
 
     /// A word held this long lifts as far as it is going to.

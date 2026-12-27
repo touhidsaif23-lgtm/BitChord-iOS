@@ -109,15 +109,20 @@ struct PlayerScrimGradient: View {
 struct PlayerArtworkBlurBackdrop: View {
     let url: URL?
     let palettes: ArtworkPaletteCache
+    /// Whether this backdrop is the one on screen. Kept mounted at opacity 0 behind the main
+    /// player, it should not keep animating a full-screen layer nobody can see.
+    var isShowing = true
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: CGImage?
     @State private var shownURL: URL?
 
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
-    init(url: URL?, palettes: ArtworkPaletteCache) {
+    init(url: URL?, palettes: ArtworkPaletteCache, isShowing: Bool = true) {
         self.url = url
         self.palettes = palettes
+        self.isShowing = isShowing
         let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
         _image = State(initialValue: cached)
         _shownURL = State(initialValue: cached == nil ? nil : url)
@@ -134,6 +139,18 @@ struct PlayerArtworkBlurBackdrop: View {
                         .resizable()
                         .interpolation(.medium)
                         .scaledToFill()
+                        // Overscaled so the drift never exposes an edge. A phase animator
+                        // (not a repeat-forever transaction) so a track change, which swaps
+                        // this image's identity for the crossfade, doesn't strand the drift
+                        // at its end position.
+                        .phaseAnimator([false, true]) { content, drifting in
+                            content
+                                .scaleEffect(reduceMotion || !isShowing ? 1.14 : (drifting ? 1.22 : 1.14))
+                                .offset(x: reduceMotion || !isShowing ? 0 : (drifting ? 16 : -16),
+                                        y: reduceMotion || !isShowing ? 0 : (drifting ? -10 : 10))
+                        } animation: { _ in
+                            .easeInOut(duration: 26)
+                        }
                         .transition(.opacity)
                         .id(shownURL)
                 }

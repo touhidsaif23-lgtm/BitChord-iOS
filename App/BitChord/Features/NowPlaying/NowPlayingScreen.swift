@@ -460,7 +460,7 @@ private struct PortraitPlayer: View {
             }
             // The lyrics and the queue have no artwork edge to continue from, so they stand on
             // one blurred copy of the cover instead. Kept mounted; only its opacity changes.
-            PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes)
+            PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes, isShowing: !main)
                 .opacity(main ? 0 : 1)
                 .animation(.easeInOut(duration: 0.36), value: main)
         }

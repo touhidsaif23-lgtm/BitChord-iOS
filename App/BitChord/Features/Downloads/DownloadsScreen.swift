@@ -43,6 +43,18 @@ struct DownloadsScreen: View {
         )
         .navigationTitle(folder.title)
         .navigationBarTitleDisplayMode(.inline)
+        // Importing local files existed (the picker below, auto-opened once on an empty Local
+        // Music, plus a Settings row) but had no visible entry point once the folder had songs.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    importing = true
+                } label: {
+                    Label("Import music", systemImage: AppSymbol.plus)
+                }
+                .accessibilityIdentifier("downloads.importMusic")
+            }
+        }
         .task(id: service.libraryVersion) {
             let listed = await service.songs(in: folder)
             // A newer change has started its own listing; this one's rows are already stale.
@@ -107,8 +119,13 @@ private struct LocalMusicFileImporter: ViewModifier {
             Task {
                 let outcome = await context.service.importFiles(at: urls)
                 // Nothing came in: say why (the first file's reason), since the list alone can't.
+                // Something did: say so too — imported songs land in Local Music, which is not
+                // the folder on screen when importing from Downloads.
                 if outcome.imported.isEmpty, let first = outcome.skipped.first {
                     context.notify("\(first.name): \(first.reason)", AppSymbol.error)
+                } else if !outcome.imported.isEmpty {
+                    let count = outcome.imported.count
+                    context.notify("Imported \(count) song\(count == 1 ? "" : "s") to Local Music", AppSymbol.check)
                 }
             }
         }

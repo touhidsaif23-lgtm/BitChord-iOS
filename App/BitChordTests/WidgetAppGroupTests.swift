@@ -5,19 +5,19 @@ import XCTest
 /// which a sideloader renames. Asking for the declared name left the widget on "Nothing played yet".
 final class WidgetAppGroupTests: XCTestCase {
     func testTheGroupAReSignerRenamedIsTheOneUsed() {
-        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.com.music.bitchord.ABCDE12345"], altStore: nil),
-                       "group.com.music.bitchord.ABCDE12345")
-        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: nil, altStore: ["group.com.music.bitchord.ABCDE12345"]),
-                       "group.com.music.bitchord.ABCDE12345")
+        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.app.bitchord.BitChord.ABCDE12345"], altStore: nil),
+                       "group.app.bitchord.BitChord.ABCDE12345")
+        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: nil, altStore: ["group.app.bitchord.BitChord.ABCDE12345"]),
+                       "group.app.bitchord.BitChord.ABCDE12345")
     }
 
     func testAProfilesOnlyGroupIsUsedHoweverItWasRenamed() {
-        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.ABCDE12345.com.music.bitchord"], altStore: nil),
-                       "group.ABCDE12345.com.music.bitchord")
+        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.ABCDE12345.app.bitchord.BitChord"], altStore: nil),
+                       "group.ABCDE12345.app.bitchord.BitChord")
     }
 
     func testAnotherAppsGroupOrNoneFallsBackToTheDeclaredOne() {
-        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.com.music.bitchordx", "group.other"], altStore: nil),
+        XCTAssertEqual(SharedConstants.resolveAppGroup(signed: ["group.app.bitchord.BitChordx", "group.other"], altStore: nil),
                        SharedConstants.declaredAppGroup)
         XCTAssertEqual(SharedConstants.resolveAppGroup(signed: nil, altStore: nil), SharedConstants.declaredAppGroup)
     }
@@ -26,7 +26,7 @@ final class WidgetAppGroupTests: XCTestCase {
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
         <plist version="1.0"><dict><key>Entitlements</key><dict>
-        <key>com.apple.security.application-groups</key><array><string>group.com.music.bitchord.ABCDE12345</string></array>
+        <key>com.apple.security.application-groups</key><array><string>group.app.bitchord.BitChord.ABCDE12345</string></array>
         </dict></dict></plist>
         """
         // The XML sits between binary CMS bytes in a real profile.
@@ -37,7 +37,7 @@ final class WidgetAppGroupTests: XCTestCase {
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        XCTAssertEqual(SharedConstants.provisionedAppGroups(profile: url), ["group.com.music.bitchord.ABCDE12345"])
+        XCTAssertEqual(SharedConstants.provisionedAppGroups(profile: url), ["group.app.bitchord.BitChord.ABCDE12345"])
         XCTAssertNil(SharedConstants.provisionedAppGroups(profile: nil))
     }
 }

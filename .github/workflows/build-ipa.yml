@@ -1,0 +1,48 @@
+# Builds the unsigned (ad-hoc signed) Release IPA for sideloading / LiveContainer, using the
+# repo's own scripts/make-ipa.sh. Run it manually from the Actions tab on a fork; the IPA is
+# uploaded as a workflow artifact. No Apple Developer account or secrets are needed: the
+# sideloader (LiveContainer/SideStore/AltStore) re-signs with the tester's own Apple ID.
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same Xcode the test workflow is known to pass with; make-ipa.sh honours DEVELOPER_DIR.
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+
+jobs:
+  ipa:
+    name: Build unsigned IPA
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show tools
+        run: |
+          xcodebuild -version
+          sysctl -n hw.ncpu
+
+      # make-ipa.sh builds Release for generic iOS with signing disabled, ad-hoc signs the
+      # frameworks, extensions (with their entitlements) and app inside-out, zips Payload/
+      # into build/BitChord-<version>-<build>.ipa, and runs scripts/verify-ipa.sh on it.
+      - name: Build IPA
+        run: scripts/make-ipa.sh
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BitChord-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+          retention-days: 14

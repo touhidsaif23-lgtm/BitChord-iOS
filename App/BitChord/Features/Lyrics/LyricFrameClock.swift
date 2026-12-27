@@ -39,6 +39,13 @@ final class LyricFrameClock {
     private var reportedMs = 0
     private var displayLink: CADisplayLink?
     private let listeners = NSHashTable<AnyObject>.weakObjects()
+    /// The listeners as an array, rebuilt only when membership changes: `allObjects` allocated
+    /// a fresh array on every frame, sixty times a second, for a set that rarely changes.
+    private var listenerSnapshot: [WeakListener] = []
+
+    private struct WeakListener {
+        weak var value: (any LyricClockListener)?
+    }
     /// Frames the clock must keep ticking for even while paused (the translation particles).
     private var animatingUntil: CFTimeInterval = 0
     /// Whether the panel is on screen and the app is in the foreground. The loop is a request to
@@ -175,10 +182,16 @@ final class LyricFrameClock {
 
     func addListener(_ listener: LyricClockListener) {
         listeners.add(listener)
+        refreshListenerSnapshot()
     }
 
     func removeListener(_ listener: LyricClockListener) {
         listeners.remove(listener)
+        refreshListenerSnapshot()
+    }
+
+    private func refreshListenerSnapshot() {
+        listenerSnapshot = listeners.allObjects.compactMap { ($0 as? LyricClockListener).map { WeakListener(value: $0) } }
     }
 
     var isTicking: Bool { displayLink != nil }
@@ -187,8 +200,8 @@ final class LyricFrameClock {
 
     private func publish() {
         onTick?(positionMs)
-        for case let listener as LyricClockListener in listeners.allObjects {
-            listener.lyricClockDidTick(positionMs)
+        for listener in listenerSnapshot {
+            listener.value?.lyricClockDidTick(positionMs)
         }
     }
 
